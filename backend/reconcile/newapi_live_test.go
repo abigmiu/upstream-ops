@@ -57,20 +57,14 @@ func TestLiveNewAPI(t *testing.T) {
 			t.Logf("channel %d usage(24h): %.4f", u.ChannelID, u.Amount)
 		}
 	}
-
-	users, err := c.fetchUserBalances(ctx)
-	if err != nil {
-		t.Fatalf("users: %v", err)
-	}
-	t.Logf("users: %d", len(users))
 }
 
 func TestParseTopupAmount(t *testing.T) {
 	cases := map[string]float64{
 		"通过兑换码充值 ＄20.000000 额度，兑换码ID 676": 20,
-		"通过兑换码充值 $5.5 额度":                  5.5,
-		"充值金额: ＄100.00":                     100,
-		"管理员补单成功":                            0,
+		"通过兑换码充值 $5.5 额度":                 5.5,
+		"充值金额: ＄100.00":                   100,
+		"管理员补单成功":                         0,
 	}
 	for in, want := range cases {
 		if got := parseTopupAmount(in); got != want {

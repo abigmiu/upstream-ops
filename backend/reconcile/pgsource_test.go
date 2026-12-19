@@ -58,7 +58,7 @@ func TestSyncWindowPrefersPGSource(t *testing.T) {
 	if _, err := svc.SyncWindow(context.Background(), time.Now().Add(-time.Hour), time.Now(), "accumulate"); err != nil {
 		t.Fatalf("sync window: %v", err)
 	}
-	rows, err := acc.ListChannelUsageStats()
+	rows, _, err := acc.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list usage: %v", err)
 	}
@@ -90,7 +90,7 @@ func TestSyncWindowFallsBackToHTTPOnPGError(t *testing.T) {
 	if _, err := svc.SyncWindow(context.Background(), time.Now().Add(-time.Hour), time.Now(), "accumulate"); err != nil {
 		t.Fatalf("sync window should not fail on PG error: %v", err)
 	}
-	rows, err := acc.ListChannelUsageStats()
+	rows, _, err := acc.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list usage: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestBackfillUsageFromPG(t *testing.T) {
 	if n != 2 {
 		t.Fatalf("written = %d, want 2", n)
 	}
-	rows, err := acc.ListChannelUsageStats()
+	rows, _, err := acc.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list usage: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestBackfillUsageFromPG(t *testing.T) {
 	if _, err := svc.BackfillUsageFromPG(context.Background(), start, end); err != nil {
 		t.Fatalf("backfill rerun: %v", err)
 	}
-	rows2, _ := acc.ListChannelUsageStats()
+	rows2, _, _ := acc.ListChannelUsageStats(1, 1000)
 	if len(rows2) != 2 {
 		t.Fatalf("rows after rerun = %d, want 2 (idempotent)", len(rows2))
 	}
@@ -165,7 +165,7 @@ func TestSyncWindowAttributesAcrossDays(t *testing.T) {
 	if _, err := svc.SyncWindow(context.Background(), start, end, "accumulate"); err != nil {
 		t.Fatalf("sync window: %v", err)
 	}
-	rows, err := acc.ListChannelUsageStats()
+	rows, _, err := acc.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list usage: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestIncrementalReplaceIsIdempotent(t *testing.T) {
 			t.Fatalf("sync window #%d: %v", i, err)
 		}
 	}
-	rows, err := acc.ListChannelUsageStats()
+	rows, _, err := acc.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list usage: %v", err)
 	}

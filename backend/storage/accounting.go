@@ -348,15 +348,19 @@ type VendorLedgerRow struct {
 	VendorName string `json:"vendor_name"`
 }
 
-// ListVendorLedgerEntries 返回全部上游流水（按发生时间倒序）。
-func (a *Accounting) ListVendorLedgerEntries() ([]VendorLedgerRow, error) {
+// ListVendorLedgerEntries 分页返回上游流水（按发生时间倒序）。
+func (a *Accounting) ListVendorLedgerEntries(page, pageSize int) ([]VendorLedgerRow, int64, error) {
+	base := a.db.Table("vendor_ledger_entries AS vle").Joins("JOIN vendors v ON v.id = vle.vendor_id")
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var out []VendorLedgerRow
-	err := a.db.Table("vendor_ledger_entries AS vle").
-		Select("vle.*, v.name AS vendor_name").
-		Joins("JOIN vendors v ON v.id = vle.vendor_id").
+	err := base.Select("vle.*, v.name AS vendor_name").
 		Order("vle.occurred_at DESC, vle.id DESC").
+		Offset((page - 1) * pageSize).Limit(pageSize).
 		Scan(&out).Error
-	return out, err
+	return out, total, err
 }
 
 // GetLastVendorBalances 返回每个上游的当前流水余额（balance_after 的末值）。
@@ -507,11 +511,15 @@ type VendorSnapshotRow struct {
 	PreviousCaptured *time.Time `json:"previous_captured_at,omitempty"`
 }
 
-// ListVendorSnapshots 返回全部上游快照（按天倒序），并带出同上游上一条的余额。
-func (a *Accounting) ListVendorSnapshots() ([]VendorSnapshotRow, error) {
+// ListVendorSnapshots 分页返回上游快照（按天倒序），并带出同上游上一条的余额。
+func (a *Accounting) ListVendorSnapshots(page, pageSize int) ([]VendorSnapshotRow, int64, error) {
+	base := a.db.Table("vendor_snapshots AS s").Joins("JOIN vendors v ON v.id = s.vendor_id")
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var out []VendorSnapshotRow
-	err := a.db.Table("vendor_snapshots AS s").
-		Select(`s.*, v.name AS vendor_name,
+	err := base.Select(`s.*, v.name AS vendor_name,
 			(SELECT s2.current_balance FROM vendor_snapshots s2
 			   WHERE s2.vendor_id = s.vendor_id
 			     AND (s2.captured_at < s.captured_at OR (s2.captured_at = s.captured_at AND s2.id < s.id))
@@ -520,10 +528,10 @@ func (a *Accounting) ListVendorSnapshots() ([]VendorSnapshotRow, error) {
 			   WHERE s3.vendor_id = s.vendor_id
 			     AND (s3.captured_at < s.captured_at OR (s3.captured_at = s.captured_at AND s3.id < s.id))
 			   ORDER BY s3.captured_at DESC, s3.id DESC LIMIT 1) AS previous_captured_at`).
-		Joins("JOIN vendors v ON v.id = s.vendor_id").
 		Order("s.day DESC, s.id DESC").
+		Offset((page - 1) * pageSize).Limit(pageSize).
 		Scan(&out).Error
-	return out, err
+	return out, total, err
 }
 
 // LatestVendorSnapshot 返回每个上游的最新一条快照（按 captured_at）。
@@ -556,11 +564,16 @@ func (a *Accounting) CreateThirdPartyEntry(e *ThirdPartyEntry) error {
 	return a.db.Create(e).Error
 }
 
-// ListThirdPartyEntries 返回第三方资金流水（按时间倒序）。
-func (a *Accounting) ListThirdPartyEntries() ([]ThirdPartyEntry, error) {
+// ListThirdPartyEntries 分页返回第三方资金流水（按时间倒序）。
+func (a *Accounting) ListThirdPartyEntries(page, pageSize int) ([]ThirdPartyEntry, int64, error) {
+	base := a.db.Model(&ThirdPartyEntry{})
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var out []ThirdPartyEntry
-	err := a.db.Order("occurred_at DESC, id DESC").Find(&out).Error
-	return out, err
+	err := base.Order("occurred_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&out).Error
+	return out, total, err
 }
 
 // CreateOperatingExpense 新建运营费用。

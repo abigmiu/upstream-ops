@@ -19,7 +19,7 @@ func TestSyncTaskLogDayMerge(t *testing.T) {
 	first, err := a.CreateSyncTaskLog(SyncTaskLogInput{
 		JobName: "reconcile", Category: "reconcile", Source: "cron", Status: "success",
 		WindowStart: &okStart, WindowEnd: &okEnd,
-		TopupCount: 2, UsageCount: 3, UserBalanceCount: 10,
+		TopupCount: 2, UsageCount: 3,
 		Message: "窗口1完成", StartedAt: d, CompletedAt: d,
 	})
 	if err != nil {
@@ -35,7 +35,7 @@ func TestSyncTaskLogDayMerge(t *testing.T) {
 	second, err := a.CreateSyncTaskLog(SyncTaskLogInput{
 		JobName: "reconcile", Category: "reconcile", Source: "cron", Status: "failed",
 		WindowStart: &laterStart, WindowEnd: &laterEnd,
-		TopupCount: 1, UsageCount: 4, UserBalanceCount: 20,
+		TopupCount: 1, UsageCount: 4,
 		Message: "窗口2失败", StartedAt: d, CompletedAt: d.Add(time.Minute),
 	})
 	if err != nil {
@@ -44,12 +44,12 @@ func TestSyncTaskLogDayMerge(t *testing.T) {
 	if second.Status != "failed" {
 		t.Fatalf("status = %q, want failed (fail wins)", second.Status)
 	}
-	if second.TopupCount != 3 || second.UsageCount != 7 || second.UserBalanceCount != 30 {
-		t.Fatalf("counts = %d/%d/%d, want 3/7/30", second.TopupCount, second.UsageCount, second.UserBalanceCount)
+	if second.TopupCount != 3 || second.UsageCount != 7 {
+		t.Fatalf("counts = %d/%d, want 3/7", second.TopupCount, second.UsageCount)
 	}
 
 	// 日志仍是一行。
-	logs, err := a.ListSyncTaskLogs(10)
+	logs, _, err := a.ListSyncTaskLogs(1, 10)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestSyncTaskLogMessageIdempotent(t *testing.T) {
 	if _, err := a.CreateSyncTaskLog(in); err != nil {
 		t.Fatalf("second: %v", err)
 	}
-	logs, _ := a.ListSyncTaskLogs(10)
+	logs, _, _ := a.ListSyncTaskLogs(1, 10)
 	if len(logs) != 1 || logs[0].Message != "同一消息" {
 		t.Fatalf("message = %q, want single", logs[0].Message)
 	}
@@ -113,7 +113,7 @@ func TestChannelUsageAccumulateIgnoresOlderWindow(t *testing.T) {
 		t.Fatalf("early window: %v", err)
 	}
 
-	rows, err := a.ListChannelUsageStats()
+	rows, _, err := a.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -142,41 +142,11 @@ func TestChannelUsageReplaceOverwrites(t *testing.T) {
 	if _, err := a.SaveChannelUsageStats(in, "replace"); err != nil {
 		t.Fatalf("replace2: %v", err)
 	}
-	rows, err := a.ListChannelUsageStats()
+	rows, _, err := a.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
 	if len(rows) != 1 || rows[0].Amount != 42 {
 		t.Fatalf("rows = %+v, want single 42", rows)
-	}
-}
-
-// 更早采集时间的用户余额快照不应覆盖当天较新的记录。
-func TestUserBalanceSnapshotKeepsNewerCapture(t *testing.T) {
-	a := newTestAccounting(t)
-	newer := dayAt(2026, 6, 1, 12)
-	older := dayAt(2026, 6, 1, 9)
-
-	if _, err := a.SaveUserBalanceSnapshots([]UserBalanceInput{
-		{Username: "alice", RemainingAmount: 100, UsedAmount: 5, RequestCount: 1},
-	}, newer, map[string]bool{}); err != nil {
-		t.Fatalf("newer: %v", err)
-	}
-	// 更早的采集不应覆盖。
-	if _, err := a.SaveUserBalanceSnapshots([]UserBalanceInput{
-		{Username: "alice", RemainingAmount: 1, UsedAmount: 99, RequestCount: 9},
-	}, older, map[string]bool{}); err != nil {
-		t.Fatalf("older: %v", err)
-	}
-	captured, err := a.LatestUserBalanceSnapshotAt()
-	if err != nil || captured == nil {
-		t.Fatalf("latest: %v", err)
-	}
-	rows, err := a.ListUserBalanceSnapshotsAt(*captured)
-	if err != nil {
-		t.Fatalf("list: %v", err)
-	}
-	if len(rows) != 1 || rows[0].RemainingAmount != 100 {
-		t.Fatalf("rows = %+v, want remaining 100 (newer kept)", rows)
 	}
 }

@@ -2,7 +2,6 @@ package storage
 
 import (
 	"errors"
-	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -164,11 +163,16 @@ func (a *Accounting) SetTopupIncludedInCash(logID uint, inCash bool) error {
 	})
 }
 
-// ListTopupLogs 返回充值日志（按发生时间倒序）。
-func (a *Accounting) ListTopupLogs() ([]TopupLog, error) {
+// ListTopupLogs 分页返回充值日志（按发生时间倒序）。
+func (a *Accounting) ListTopupLogs(page, pageSize int) ([]TopupLog, int64, error) {
+	base := a.db.Model(&TopupLog{})
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var out []TopupLog
-	err := a.db.Order("occurred_at DESC, id DESC").Find(&out).Error
-	return out, err
+	err := base.Order("occurred_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&out).Error
+	return out, total, err
 }
 
 // ListDailyTopups 返回按天充值汇总。
@@ -282,15 +286,19 @@ type ChannelUsageRow struct {
 	VendorName string `json:"vendor_name"`
 }
 
-// ListChannelUsageStats 返回站内归属消费（按天倒序）。
-func (a *Accounting) ListChannelUsageStats() ([]ChannelUsageRow, error) {
+// ListChannelUsageStats 分页返回站内归属消费（按天倒序）。
+func (a *Accounting) ListChannelUsageStats(page, pageSize int) ([]ChannelUsageRow, int64, error) {
+	base := a.db.Table("channel_usage_stats AS c").Joins("JOIN vendors v ON v.id = c.vendor_id")
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
 	var out []ChannelUsageRow
-	err := a.db.Table("channel_usage_stats AS c").
-		Select("c.*, v.name AS vendor_name").
-		Joins("JOIN vendors v ON v.id = c.vendor_id").
+	err := base.Select("c.*, v.name AS vendor_name").
 		Order("c.day DESC, c.vendor_id ASC, c.channel_id ASC").
+		Offset((page - 1) * pageSize).Limit(pageSize).
 		Scan(&out).Error
-	return out, err
+	return out, total, err
 }
 
 // EnsureChannelForUsage 确保某渠道在渠道缓存中存在（用于承载已删除渠道的消费归属）。
@@ -307,93 +315,22 @@ func (a *Accounting) EnsureChannelForUsage(channelID uint, channelName string, s
 }
 
 // ---------------------------------------------------------------------------
-// User balance snapshots（用户余额快照，每天一行）
-// ---------------------------------------------------------------------------
-
-// UserBalanceInput 一条用户余额入参。
-type UserBalanceInput struct {
-	Username        string
-	RemainingAmount float64
-	UsedAmount      float64
-	RequestCount    int
-}
-
-// SaveUserBalanceSnapshots 按 (username, day) 覆盖写入；capturedAt 更早不覆盖。
-// selfUsernames 中的用户标记 is_self。返回写入数。
-func (a *Accounting) SaveUserBalanceSnapshots(rows []UserBalanceInput, capturedAt time.Time, selfUsernames map[string]bool) (int, error) {
-	captured := capturedAt.In(Shanghai)
-	day := DayString(captured)
-	now := time.Now().In(Shanghai)
-	written := 0
-	err := a.db.Transaction(func(tx *gorm.DB) error {
-		for _, item := range rows {
-			username := strings.TrimSpace(item.Username)
-			if username == "" {
-				continue
-			}
-			row := UserBalanceSnapshot{
-				Username: username, RemainingAmount: Round6(item.RemainingAmount),
-				UsedAmount: Round6(item.UsedAmount), RequestCount: item.RequestCount,
-				IsSelf: selfUsernames[username], Day: day, CapturedAt: captured, CreatedAt: now,
-			}
-			if err := tx.Clauses(clause.OnConflict{
-				Columns: []clause.Column{{Name: "username"}, {Name: "day"}},
-				DoUpdates: clause.Assignments(map[string]any{
-					"remaining_amount": row.RemainingAmount,
-					"used_amount":      row.UsedAmount,
-					"request_count":    row.RequestCount,
-					"is_self":          row.IsSelf,
-					"captured_at":      row.CapturedAt,
-				}),
-				Where: clause.Where{Exprs: []clause.Expression{gorm.Expr("? >= user_balance_snapshots.captured_at", captured)}},
-			}).Create(&row).Error; err != nil {
-				return err
-			}
-			written++
-		}
-		return nil
-	})
-	return written, err
-}
-
-// LatestUserBalanceSnapshotAt 返回最新一批用户余额快照的采集时间。
-func (a *Accounting) LatestUserBalanceSnapshotAt() (*time.Time, error) {
-	var row UserBalanceSnapshot
-	err := a.db.Order("captured_at DESC, id DESC").First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &row.CapturedAt, nil
-}
-
-// ListUserBalanceSnapshotsAt 返回指定采集时间的全部用户余额快照。
-func (a *Accounting) ListUserBalanceSnapshotsAt(capturedAt time.Time) ([]UserBalanceSnapshot, error) {
-	var out []UserBalanceSnapshot
-	err := a.db.Where("captured_at = ?", capturedAt).Order("username ASC").Find(&out).Error
-	return out, err
-}
-
-// ---------------------------------------------------------------------------
 // Sync task logs（同步执行日志，每天一行）
 // ---------------------------------------------------------------------------
 
 // SyncTaskLogInput 同步日志入参。
 type SyncTaskLogInput struct {
-	JobName          string
-	Category         string
-	Source           string
-	Status           string
-	WindowStart      *time.Time
-	WindowEnd        *time.Time
-	TopupCount       int
-	UsageCount       int
-	UserBalanceCount int
-	Message          string
-	StartedAt        time.Time
-	CompletedAt      time.Time
+	JobName     string
+	Category    string
+	Source      string
+	Status      string
+	WindowStart *time.Time
+	WindowEnd   *time.Time
+	TopupCount  int
+	UsageCount  int
+	Message     string
+	StartedAt   time.Time
+	CompletedAt time.Time
 }
 
 // CreateSyncTaskLog 按天合并写入同步日志（失败优先、计数求和、消息拼接）。
@@ -406,7 +343,7 @@ func (a *Accounting) CreateSyncTaskLog(in SyncTaskLogInput) (*SyncTaskLog, error
 	row := SyncTaskLog{
 		Day: day, JobName: in.JobName, Category: category, Source: in.Source, Status: in.Status,
 		WindowStart: in.WindowStart, WindowEnd: in.WindowEnd,
-		TopupCount: in.TopupCount, UsageCount: in.UsageCount, UserBalanceCount: in.UserBalanceCount,
+		TopupCount: in.TopupCount, UsageCount: in.UsageCount,
 		Message: in.Message, StartedAt: in.StartedAt.In(Shanghai), CompletedAt: in.CompletedAt.In(Shanghai),
 	}
 	err := a.db.Clauses(clause.OnConflict{
@@ -423,9 +360,8 @@ func (a *Accounting) CreateSyncTaskLog(in SyncTaskLogInput) (*SyncTaskLog, error
 				WHEN excluded.window_end IS NULL THEN sync_task_logs.window_end
 				WHEN excluded.window_end > sync_task_logs.window_end THEN excluded.window_end
 				ELSE sync_task_logs.window_end END`),
-			"topup_count":        gorm.Expr("sync_task_logs.topup_count + excluded.topup_count"),
-			"usage_count":        gorm.Expr("sync_task_logs.usage_count + excluded.usage_count"),
-			"user_balance_count": gorm.Expr("sync_task_logs.user_balance_count + excluded.user_balance_count"),
+			"topup_count": gorm.Expr("sync_task_logs.topup_count + excluded.topup_count"),
+			"usage_count": gorm.Expr("sync_task_logs.usage_count + excluded.usage_count"),
 			"message": gorm.Expr(`CASE
 				WHEN excluded.message = '' THEN sync_task_logs.message
 				WHEN sync_task_logs.message = '' THEN excluded.message
@@ -444,12 +380,14 @@ func (a *Accounting) CreateSyncTaskLog(in SyncTaskLogInput) (*SyncTaskLog, error
 	return &out, nil
 }
 
-// ListSyncTaskLogs 返回同步日志（按完成时间倒序）。
-func (a *Accounting) ListSyncTaskLogs(limit int) ([]SyncTaskLog, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
+// ListSyncTaskLogs 分页返回同步日志（按完成时间倒序）。
+func (a *Accounting) ListSyncTaskLogs(page, pageSize int) ([]SyncTaskLog, int64, error) {
+	base := a.db.Model(&SyncTaskLog{})
+	var total int64
+	if err := base.Count(&total).Error; err != nil {
+		return nil, 0, err
 	}
 	var out []SyncTaskLog
-	err := a.db.Order("completed_at DESC, id DESC").Limit(limit).Find(&out).Error
-	return out, err
+	err := base.Order("completed_at DESC, id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&out).Error
+	return out, total, err
 }

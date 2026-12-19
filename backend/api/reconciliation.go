@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-
 // registerReconciliation 注册站长对账子系统的管理端接口。
 // 全部挂在 /api 鉴权组下（由 Register 统一加 AuthMiddleware）。
 func registerReconciliation(g *gin.RouterGroup, d *Deps) {
@@ -49,12 +48,11 @@ func registerReconciliation(g *gin.RouterGroup, d *Deps) {
 	rg.GET("/operating-expenses", func(c *gin.Context) { listOperatingExpenses(c, d) })
 	rg.POST("/operating-expenses", func(c *gin.Context) { createOperatingExpense(c, d) })
 
-	// 站内充值 / 消费 / 用户余额 / 同步日志
+	// 站内充值 / 消费 / 同步日志
 	rg.GET("/topup-logs", func(c *gin.Context) { listTopupLogs(c, d) })
 	rg.POST("/topup-logs/:id/cash", func(c *gin.Context) { setTopupCash(c, d) })
 	rg.GET("/daily-topups", func(c *gin.Context) { listDailyTopups(c, d) })
 	rg.GET("/channel-usage-stats", func(c *gin.Context) { listChannelUsageStats(c, d) })
-	rg.GET("/user-balance-snapshots", func(c *gin.Context) { listUserBalanceSnapshots(c, d) })
 	rg.GET("/sync-task-logs", func(c *gin.Context) { listSyncTaskLogs(c, d) })
 
 	// 对账总览
@@ -69,7 +67,6 @@ func registerReconciliation(g *gin.RouterGroup, d *Deps) {
 	rg.POST("/sync/range", func(c *gin.Context) { syncRangeHandler(c, d) })
 	rg.POST("/sync/backfill-usage", func(c *gin.Context) { syncBackfillUsageHandler(c, d) })
 	rg.POST("/sync/incremental", func(c *gin.Context) { syncIncrementalHandler(c, d) })
-	rg.POST("/sync/user-balance", func(c *gin.Context) { syncUserBalanceHandler(c, d) })
 	rg.POST("/sync/test", func(c *gin.Context) { testNewAPIHandler(c, d) })
 }
 

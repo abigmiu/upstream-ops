@@ -10,19 +10,23 @@ import (
 )
 
 // 本文件承载对账子系统的数据录入 / 查询接口（流水、快照、第三方、费用、
-// 站内充值、消费、用户余额、同步日志、自用用户标记）。
+// 站内充值、消费、同步日志、自用用户标记）。
 
 // ---------------------------------------------------------------------------
 // 上游流水
 // ---------------------------------------------------------------------------
 
 func listVendorEntries(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListVendorLedgerEntries()
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListVendorLedgerEntries(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
 }
 
 type vendorEntryInput struct {
@@ -71,12 +75,16 @@ func createVendorEntry(c *gin.Context, d *Deps) {
 // ---------------------------------------------------------------------------
 
 func listVendorSnapshots(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListVendorSnapshots()
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListVendorSnapshots(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
 }
 
 type vendorSnapshotInput struct {
@@ -131,12 +139,16 @@ func createVendorSnapshot(c *gin.Context, d *Deps) {
 // ---------------------------------------------------------------------------
 
 func listThirdPartyEntries(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListThirdPartyEntries()
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListThirdPartyEntries(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
 }
 
 type thirdPartyInput struct {
@@ -213,12 +225,16 @@ func createOperatingExpense(c *gin.Context, d *Deps) {
 // ---------------------------------------------------------------------------
 
 func listTopupLogs(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListTopupLogs()
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListTopupLogs(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
 }
 
 type topupCashInput struct {
@@ -253,43 +269,56 @@ func listDailyTopups(c *gin.Context, d *Deps) {
 }
 
 // ---------------------------------------------------------------------------
-// 站内消费 / 用户余额 / 同步日志
+// 站内消费 / 同步日志
 // ---------------------------------------------------------------------------
 
 func listChannelUsageStats(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListChannelUsageStats()
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListChannelUsageStats(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
-}
-
-func listUserBalanceSnapshots(c *gin.Context, d *Deps) {
-	at, err := d.Accounting.LatestUserBalanceSnapshotAt()
-	if err != nil {
-		fail(c, http.StatusInternalServerError, err)
-		return
-	}
-	if at == nil {
-		c.JSON(http.StatusOK, gin.H{"data": []storage.UserBalanceSnapshot{}})
-		return
-	}
-	list, err := d.Accounting.ListUserBalanceSnapshotsAt(*at)
-	if err != nil {
-		fail(c, http.StatusInternalServerError, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
 }
 
 func listSyncTaskLogs(c *gin.Context, d *Deps) {
-	list, err := d.Accounting.ListSyncTaskLogs(50)
+	page, pageSize, ok := pageQuery(c)
+	if !ok {
+		return
+	}
+	list, total, err := d.Accounting.ListSyncTaskLogs(page, pageSize)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": list})
+	writePage(c, list, total, page, pageSize)
+}
+
+func pageQuery(c *gin.Context) (int, int, bool) {
+	page, pageSize, err := parsePageQuery(c)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return 0, 0, false
+	}
+	return page, pageSize, true
+}
+
+func writePage(c *gin.Context, items any, total int64, page, pageSize int) {
+	pages := 1
+	if total > 0 {
+		pages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{
+		"items":     items,
+		"total":     total,
+		"page":      page,
+		"page_size": pageSize,
+		"pages":     pages,
+	}})
 }
 
 // ---------------------------------------------------------------------------

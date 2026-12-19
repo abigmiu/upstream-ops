@@ -14,8 +14,7 @@ const sliceDBPath = "/Users/ikaros/Documents/code/_migrate/target.db"
 
 // 对真实裁剪库跑一遍完整对账，验证：
 //  1. 迁移后的时间戳能被驱动解析（T→空格回归保护）；
-//  2. 用户余额批次能按 captured_at 精确匹配（userCount > 0）；
-//  3. 各汇总口径不为空且自洽。
+//  2. 各汇总口径不为空且自洽。
 func TestDashboardAgainstMigratedSlice(t *testing.T) {
 	if _, err := os.Stat(sliceDBPath); err != nil {
 		t.Skipf("slice db not present at %s: %v", sliceDBPath, err)
@@ -42,22 +41,6 @@ func TestDashboardAgainstMigratedSlice(t *testing.T) {
 		t.Fatalf("no vendors in migrated slice")
 	}
 
-	// 时间戳回归保护：批次匹配必须命中，用户数应远大于 0。
-	if dash.UserBalance.UserCount == 0 {
-		t.Fatalf("userCount = 0 — 时间戳格式可能不匹配（T 分隔符残留）")
-	}
-	if dash.UserBalance.CapturedAt == nil {
-		t.Fatalf("capturedAt is nil")
-	}
-	// 自助 / 外部拆分应守恒：self + external = total。
-	if !approxEq(dash.UserBalance.SelfRemaining+dash.UserBalance.ExternalRemaining, dash.UserBalance.TotalRemaining) {
-		t.Errorf("remaining split mismatch: self=%v external=%v total=%v",
-			dash.UserBalance.SelfRemaining, dash.UserBalance.ExternalRemaining, dash.UserBalance.TotalRemaining)
-	}
-	if !approxEq(dash.UserBalance.SelfUsed+dash.UserBalance.ExternalUsed, dash.UserBalance.TotalUsed) {
-		t.Errorf("used split mismatch: self=%v external=%v total=%v",
-			dash.UserBalance.SelfUsed, dash.UserBalance.ExternalUsed, dash.UserBalance.TotalUsed)
-	}
 	// 上游实付净充值汇总应等于各上游之和。
 	var sum float64
 	for _, v := range dash.Vendors {
@@ -66,10 +49,9 @@ func TestDashboardAgainstMigratedSlice(t *testing.T) {
 	if !approxEq(sum, dash.Summary.TotalActualRechargeNet) {
 		t.Errorf("total_actual_recharge_net = %v, per-vendor sum = %v", dash.Summary.TotalActualRechargeNet, sum)
 	}
-	t.Logf("slice: vendors=%d users=%d topup=%.2f vendorBal=%.2f userBal=%.2f realized=%.2f",
-		len(dash.Vendors), dash.UserBalance.UserCount,
-		dash.Summary.TotalTopup, dash.Summary.TotalVendorBalance,
-		dash.Summary.TotalUserRemaining, dash.Summary.EstimatedRealizedProfit)
+	t.Logf("slice: vendors=%d topup=%.2f vendorBal=%.2f realized=%.2f",
+		len(dash.Vendors), dash.Summary.TotalTopup, dash.Summary.TotalVendorBalance,
+		dash.Summary.EstimatedRealizedProfit)
 }
 
 func approxEq(a, b float64) bool {

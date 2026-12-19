@@ -171,10 +171,13 @@ func TestSnapshotAPI(t *testing.T) {
 	}
 	w = doJSON(t, r, http.MethodGet, "/api/reconciliation/vendor-snapshots", nil)
 	var out struct {
-		Data []storage.VendorSnapshotRow `json:"data"`
+		Data struct {
+			Items []storage.VendorSnapshotRow `json:"items"`
+			Total int64                       `json:"total"`
+		} `json:"data"`
 	}
 	json.Unmarshal(w.Body.Bytes(), &out)
-	if len(out.Data) != 1 || out.Data[0].UsedAmount != 30 {
+	if len(out.Data.Items) != 1 || out.Data.Items[0].UsedAmount != 30 || out.Data.Total != 1 {
 		t.Fatalf("snapshots = %+v", out.Data)
 	}
 }

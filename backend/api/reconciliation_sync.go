@@ -115,7 +115,7 @@ func syncRangeHandler(c *gin.Context, d *Deps) {
 	}
 	completedAt := time.Now()
 	log := syncLogFromResult("range-sync", "manual", startedAt, completedAt,
-		start, end.Add(24*time.Hour-time.Second), totalTopups, totalUsage, 0, "")
+		start, end.Add(24*time.Hour-time.Second), totalTopups, totalUsage, "")
 	if _, err := d.Accounting.CreateSyncTaskLog(log); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
@@ -151,7 +151,7 @@ func syncIncrementalHandler(c *gin.Context, d *Deps) {
 	completedAt := time.Now()
 	d.Accounting.SetSyncCursor(end)
 	log := syncLogFromResult("window-sync", "manual", startedAt, completedAt,
-		start, end, res.Topups, res.UsageRows, 0, "")
+		start, end, res.Topups, res.UsageRows, "")
 	if _, err := d.Accounting.CreateSyncTaskLog(log); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
@@ -160,35 +160,6 @@ func syncIncrementalHandler(c *gin.Context, d *Deps) {
 		"topups": res.Topups, "usage": res.UsageRows,
 		"window_start": start, "window_end": end,
 	}})
-}
-
-// syncUserBalanceHandler 全量拉取用户余额并落成当天快照（手动触发）。
-// 余额平时由每日 cron 采样；此接口用于需要即时刷新时手动补采一次。
-func syncUserBalanceHandler(c *gin.Context, d *Deps) {
-	svc, err := d.newSyncService()
-	if err != nil {
-		fail(c, http.StatusBadRequest, err)
-		return
-	}
-	defer svc.Close()
-	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
-	defer cancel()
-
-	startedAt := time.Now()
-	n, err := svc.SyncUserBalance(ctx, startedAt)
-	if err != nil {
-		_, _ = d.Accounting.CreateSyncTaskLog(syncLogFromErr(d, "user-balance", "manual", startedAt, err))
-		fail(c, http.StatusBadGateway, err)
-		return
-	}
-	completedAt := time.Now()
-	log := syncLogFromResult("user-balance", "manual", startedAt, completedAt,
-		startedAt, completedAt, 0, 0, n, "")
-	if _, err := d.Accounting.CreateSyncTaskLog(log); err != nil {
-		fail(c, http.StatusInternalServerError, err)
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"users": n}})
 }
 
 // syncBackfillUsageHandler 从 new-api 的 PostgreSQL 直连回填历史渠道消费（按天 replace，可重复执行）。
@@ -225,7 +196,7 @@ func syncBackfillUsageHandler(c *gin.Context, d *Deps) {
 	if reachedPresent {
 		d.Accounting.SetSyncCursor(completedAt)
 	}
-	entry := syncLogFromResult("backfill-usage", "manual", startedAt, completedAt, start, end, 0, n, 0, "")
+	entry := syncLogFromResult("backfill-usage", "manual", startedAt, completedAt, start, end, 0, n, "")
 	if _, err := d.Accounting.CreateSyncTaskLog(entry); err != nil {
 		fail(c, http.StatusInternalServerError, err)
 		return
@@ -295,11 +266,11 @@ func parseDateRange(startStr, endStr string) (time.Time, time.Time, error) {
 }
 
 // syncLogFromResult 组装一条同步日志输入。
-func syncLogFromResult(job, source string, startedAt, completedAt, winStart, winEnd time.Time, topups, usage, users int, message string) storage.SyncTaskLogInput {
+func syncLogFromResult(job, source string, startedAt, completedAt, winStart, winEnd time.Time, topups, usage int, message string) storage.SyncTaskLogInput {
 	return storage.SyncTaskLogInput{
 		JobName: job, Category: "daily", Source: source, Status: "success",
 		WindowStart: &winStart, WindowEnd: &winEnd,
-		TopupCount: topups, UsageCount: usage, UserBalanceCount: users,
+		TopupCount: topups, UsageCount: usage,
 		Message: message, StartedAt: startedAt, CompletedAt: completedAt,
 	}
 }

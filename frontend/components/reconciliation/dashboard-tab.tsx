@@ -18,12 +18,11 @@ import {
   Coins,
   Receipt,
   TrendingUp,
-  Users,
   Wallet,
 } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
-import { money, dateTime } from "@/lib/format"
+import { money } from "@/lib/format"
 import { useReconDashboard } from "@/lib/queries"
 import { StatGrid, signedTone, type StatItem } from "./stat-grid"
 
@@ -51,7 +50,6 @@ export function DashboardTab() {
   const stats = useMemo<StatItem[]>(() => {
     if (!data) return []
     const s = data.summary
-    const ub = data.userBalance
     return [
       { label: "站内充值（现金）", value: money(s.total_topup), hint: `自助 ${money(s.total_self_topup)} · 外部 ${money(s.total_external_topup)}`, icon: Wallet, iconTone: "bg-brand/10 text-brand" },
       { label: "提现", value: money(s.total_withdrawal), icon: Banknote, iconTone: "bg-brand/10 text-brand" },
@@ -61,10 +59,7 @@ export function DashboardTab() {
       { label: "上游已用合计", value: money(s.total_vendor_used), icon: TrendingUp, iconTone: "bg-warning/10 text-warning" },
       { label: "上游实际净充值", value: money(s.total_actual_recharge_net), icon: ArrowDownToLine, iconTone: "bg-brand/10 text-brand" },
       { label: "上游实际利润", value: money(s.total_actual_profit), tone: signedTone(s.total_actual_profit), icon: TrendingUp, iconTone: "bg-success/10 text-success" },
-      { label: "用户余额合计", value: money(s.total_user_remaining), hint: `自助 ${money(s.total_self_remaining)} · 外部 ${money(s.total_external_remaining)}`, icon: Users, iconTone: "bg-brand/10 text-brand" },
-      { label: "用户已用合计", value: money(s.total_user_used), hint: `自助 ${money(s.total_self_used)} · 外部 ${money(s.total_external_used)}`, icon: Users, iconTone: "bg-warning/10 text-warning" },
       { label: "预计已实现利润", value: money(s.estimated_realized_profit), tone: signedTone(s.estimated_realized_profit), hint: "提现 − 净充值 − 运营支出", icon: Calculator, iconTone: "bg-success/10 text-success" },
-      { label: "预计结算利润", value: money(s.estimated_settlement_profit), tone: signedTone(s.estimated_settlement_profit), hint: `再扣外部未消费余额 ${money(ub.externalRemaining)}`, icon: Calculator, iconTone: "bg-success/10 text-success" },
     ]
   }, [data])
 
@@ -126,36 +121,6 @@ export function DashboardTab() {
         </div>
       ) : data ? (
         <StatGrid items={stats} />
-      ) : null}
-
-      {data ? (
-        <Card className="border border-border py-4 shadow-none sm:py-6">
-          <CardHeader className="flex shrink-0 flex-row items-center justify-between px-4 pb-2 sm:px-6">
-            <CardTitle className="text-base font-semibold">{"用户余额快照"}</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4 sm:px-6">
-            <div className="mb-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-              <div>
-                <div className="text-muted-foreground">{"采集时间"}</div>
-                <div className="font-medium text-foreground">
-                  {data.userBalance.capturedAt ? dateTime(data.userBalance.capturedAt) : "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">{"用户数"}</div>
-                <div className="font-medium tabular-nums text-foreground">{data.userBalance.userCount}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">{"自助用户数"}</div>
-                <div className="font-medium tabular-nums text-foreground">{data.userBalance.selfUserCount}</div>
-              </div>
-              <div>
-                <div className="text-muted-foreground">{"外部未消费余额"}</div>
-                <div className="font-medium tabular-nums text-foreground">{money(data.userBalance.externalRemaining)}</div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       ) : null}
 
       <Card className="border border-border py-4 shadow-none sm:py-6">

@@ -11,8 +11,7 @@ import "time"
 // 时间口径：所有时间按 Asia/Shanghai 存储（与 Python 版一致），便于按天聚合。
 // 金额口径：一律保留 6 位小数（写入前 round6）。
 //
-// 注意：其中 4 张明细表（channel_usage_stats / user_balance_snapshots /
-// vendor_snapshots / sync_task_logs）已折叠成「每天一行」（day + UNIQUE），
+// 注意：其中 3 张明细表（channel_usage_stats / vendor_snapshots / sync_task_logs）已折叠成「每天一行」（day + UNIQUE），
 // 这是为了避免按窗口时间戳无限追加导致 SQLite 膨胀。Go 端沿用折叠后的结构。
 
 // DeletedVendorName 是保留的上游名，用于承接「已删除渠道 / 历史渠道」的归属。
@@ -247,38 +246,21 @@ type ChannelUsageStat struct {
 
 func (ChannelUsageStat) TableName() string { return "channel_usage_stats" }
 
-// UserBalanceSnapshot 用户余额快照（点值语义，UNIQUE(username, day)）。
-// is_self 标记运营者自己的账号。
-type UserBalanceSnapshot struct {
-	ID              uint      `gorm:"primaryKey" json:"id"`
-	Username        string    `gorm:"size:256;not null;uniqueIndex:idx_user_balance_user_day" json:"username"`
-	RemainingAmount float64   `gorm:"not null" json:"remaining_amount"`
-	UsedAmount      float64   `gorm:"not null" json:"used_amount"`
-	RequestCount    int       `gorm:"not null;default:0" json:"request_count"`
-	IsSelf          bool      `gorm:"not null;default:false" json:"is_self"`
-	Day             string    `gorm:"size:10;not null;uniqueIndex:idx_user_balance_user_day" json:"day"`
-	CapturedAt      time.Time `gorm:"not null;index" json:"captured_at"`
-	CreatedAt       time.Time `json:"created_at"`
-}
-
-func (UserBalanceSnapshot) TableName() string { return "user_balance_snapshots" }
-
 // SyncTaskLog 同步执行日志（每天合并成一行，UNIQUE(day)）。
 type SyncTaskLog struct {
-	ID               uint       `gorm:"primaryKey" json:"id"`
-	Day              string     `gorm:"size:10;not null;uniqueIndex" json:"day"`
-	JobName          string     `gorm:"size:64;not null" json:"job_name"`
-	Category         string     `gorm:"size:32;not null;default:''" json:"category"`
-	Source           string     `gorm:"size:32;not null" json:"source"`
-	Status           string     `gorm:"size:16;not null" json:"status"`
-	WindowStart      *time.Time `json:"window_start,omitempty"`
-	WindowEnd        *time.Time `json:"window_end,omitempty"`
-	TopupCount       int        `gorm:"not null;default:0" json:"topup_count"`
-	UsageCount       int        `gorm:"not null;default:0" json:"usage_count"`
-	UserBalanceCount int        `gorm:"not null;default:0" json:"user_balance_count"`
-	Message          string     `gorm:"type:text;not null;default:''" json:"message"`
-	StartedAt        time.Time  `json:"started_at"`
-	CompletedAt      time.Time  `json:"completed_at"`
+	ID          uint       `gorm:"primaryKey" json:"id"`
+	Day         string     `gorm:"size:10;not null;uniqueIndex" json:"day"`
+	JobName     string     `gorm:"size:64;not null" json:"job_name"`
+	Category    string     `gorm:"size:32;not null;default:''" json:"category"`
+	Source      string     `gorm:"size:32;not null" json:"source"`
+	Status      string     `gorm:"size:16;not null" json:"status"`
+	WindowStart *time.Time `json:"window_start,omitempty"`
+	WindowEnd   *time.Time `json:"window_end,omitempty"`
+	TopupCount  int        `gorm:"not null;default:0" json:"topup_count"`
+	UsageCount  int        `gorm:"not null;default:0" json:"usage_count"`
+	Message     string     `gorm:"type:text;not null;default:''" json:"message"`
+	StartedAt   time.Time  `json:"started_at"`
+	CompletedAt time.Time  `json:"completed_at"`
 }
 
 func (SyncTaskLog) TableName() string { return "sync_task_logs" }

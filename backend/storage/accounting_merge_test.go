@@ -39,7 +39,7 @@ func TestMergeVendorIntoDeletedSnapshotConflict(t *testing.T) {
 		t.Fatalf("source vendor still exists after merge")
 	}
 	// 该天在合并后只能剩一条快照。
-	snaps, err := a.ListVendorSnapshots()
+	snaps, _, err := a.ListVendorSnapshots(1, 1000)
 	if err != nil {
 		t.Fatalf("list snapshots: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestMergeVendorIntoDeletedRemapsLedger(t *testing.T) {
 		t.Fatalf("merge: %v", err)
 	}
 
-	rows, err := a.ListVendorLedgerEntries()
+	rows, _, err := a.ListVendorLedgerEntries(1, 1000)
 	if err != nil {
 		t.Fatalf("list ledger: %v", err)
 	}

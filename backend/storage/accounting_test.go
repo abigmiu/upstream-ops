@@ -75,7 +75,7 @@ func TestLedgerRebuildBalances(t *testing.T) {
 		t.Fatalf("entry0 after = %v, want 10", e0.BalanceAfter)
 	}
 
-	rows, err := a.ListVendorLedgerEntries()
+	rows, _, err := a.ListVendorLedgerEntries(1, 1000)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestVendorSnapshotDayUpsert(t *testing.T) {
 		t.Fatalf("snap3: %v", err)
 	}
 
-	snaps, err := a.ListVendorSnapshots()
+	snaps, _, err := a.ListVendorSnapshots(1, 1000)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestChannelUsageAccumulateIdempotent(t *testing.T) {
 		t.Fatalf("save w2: %v", err)
 	}
 
-	rows, err := a.ListChannelUsageStats()
+	rows, _, err := a.ListChannelUsageStats(1, 1000)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

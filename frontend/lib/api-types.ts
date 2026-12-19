@@ -278,7 +278,6 @@ export interface SystemSchedulerConfig {
   // 以下 cron 由后端默认值驱动，设置页无输入框；随配置对象原样回传（spread 保留）。
   reconcileCron?: string
   vendorSnapshotCron?: string
-  userBalanceCron?: string
 }
 
 export interface SystemNotificationsConfig {
@@ -946,6 +945,14 @@ export interface ModelDefaultPrice {
 // 对账子系统（reconciliation）—— 与 backend/storage/accounting_model.go 对齐
 // ---------------------------------------------------------------------------
 
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  page_size: number
+  pages: number
+}
+
 export type LedgerEntryType = "充值" | "补款" | "退款" | "扣减"
 export type ThirdPartyEntryType = "提现" | "扣减" | "充值"
 
@@ -1075,17 +1082,6 @@ export interface ChannelUsageRow {
   end_at: string
 }
 
-export interface UserBalanceSnapshot {
-  id: number
-  username: string
-  remaining_amount: number
-  used_amount: number
-  request_count: number
-  is_self: boolean
-  day: string
-  captured_at: string
-}
-
 export interface SyncTaskLog {
   id: number
   day: string
@@ -1097,7 +1093,6 @@ export interface SyncTaskLog {
   window_end?: string | null
   topup_count: number
   usage_count: number
-  user_balance_count: number
   message: string
   started_at: string
   completed_at: string
@@ -1125,18 +1120,6 @@ export interface ReconVendorRow {
   actualProfit: number
 }
 
-export interface ReconUserBalance {
-  capturedAt: string | null
-  totalRemaining: number
-  totalUsed: number
-  selfRemaining: number
-  selfUsed: number
-  externalRemaining: number
-  externalUsed: number
-  selfUserCount: number
-  userCount: number
-}
-
 export interface ReconSummary {
   total_topup: number
   total_withdrawal: number
@@ -1148,19 +1131,11 @@ export interface ReconSummary {
   total_actual_profit: number
   total_self_topup: number
   total_external_topup: number
-  total_user_remaining: number
-  total_user_used: number
-  total_self_remaining: number
-  total_self_used: number
-  total_external_remaining: number
-  total_external_used: number
   estimated_realized_profit: number
-  estimated_settlement_profit: number
 }
 
 export interface ReconDashboard {
   summary: ReconSummary
   vendors: ReconVendorRow[]
   range: { startDate: string | null; endDate: string | null }
-  userBalance: ReconUserBalance
 }

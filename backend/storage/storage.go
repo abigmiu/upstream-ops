@@ -122,6 +122,9 @@ func AutoMigrate(db *gorm.DB) error {
 	if err := dropObsoleteRateSiteColumns(db); err != nil {
 		return err
 	}
+	if err := dropUserBalanceData(db); err != nil {
+		return err
+	}
 	// 仅 AutoMigrate 当前模型（网关未发布，不做「密钥→组」等历史数据迁移）
 	if err := db.AutoMigrate(
 		&Channel{},
@@ -155,7 +158,6 @@ func AutoMigrate(db *gorm.DB) error {
 		&TopupLog{},
 		&DailyTopup{},
 		&ChannelUsageStat{},
-		&UserBalanceSnapshot{},
 		&SyncTaskLog{},
 		&AppSetting{},
 	); err != nil {
@@ -200,6 +202,27 @@ func backfillChannelTodayCostAt(db *gorm.DB) error {
 	if err := db.Exec("UPDATE channels SET today_cost_at = last_balance_at WHERE " + pending +
 		" AND last_balance_at IS NOT NULL").Error; err != nil {
 		return fmt.Errorf("backfill channels.today_cost_at from last_balance_at: %w", err)
+	}
+	return nil
+}
+
+// dropUserBalanceData 删除已下线的用户余额快照表，以及同步日志里的用户数列。
+func dropUserBalanceData(db *gorm.DB) error {
+	if err := db.Exec("DROP TABLE IF EXISTS user_balance_snapshots").Error; err != nil {
+		return fmt.Errorf("drop user_balance_snapshots: %w", err)
+	}
+	if !db.Migrator().HasTable(&SyncTaskLog{}) {
+		return nil
+	}
+	hasColumn, err := tableHasColumn(db, "sync_task_logs", "user_balance_count")
+	if err != nil {
+		return fmt.Errorf("inspect obsolete sync_task_logs.user_balance_count: %w", err)
+	}
+	if !hasColumn {
+		return nil
+	}
+	if err := db.Exec("ALTER TABLE sync_task_logs DROP COLUMN user_balance_count").Error; err != nil {
+		return fmt.Errorf("drop obsolete sync_task_logs.user_balance_count: %w", err)
 	}
 	return nil
 }

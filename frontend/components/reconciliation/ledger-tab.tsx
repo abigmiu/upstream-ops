@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
+import { Pager } from "./pager"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { apiFetch } from "@/lib/api"
@@ -38,7 +39,6 @@ import {
   useOperatingExpenses,
   useThirdPartyEntries,
   useTopupLogs,
-  useUserBalanceSnapshots,
   useVendorEntries,
   useVendors,
   useVendorSnapshots,
@@ -82,6 +82,7 @@ function AddDialog({
   label: string
   onDone: () => void
   children: (state: {
+    s: Record<string, string>
     set: (patch: Record<string, string>) => void
   }) => React.ReactNode
   onSubmit: (state: Record<string, string>) => Promise<void>
@@ -101,7 +102,7 @@ function AddDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-3">{children({ set })}</div>
+        <div className="space-y-3">{children({ s: state, set })}</div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={busy}>
             {"取消"}
@@ -156,7 +157,6 @@ export function LedgerTab() {
         <TabsTrigger value="usage">{"归属消费"}</TabsTrigger>
         <TabsTrigger value="thirdparty">{"第三方"}</TabsTrigger>
         <TabsTrigger value="expenses">{"运营支出"}</TabsTrigger>
-        <TabsTrigger value="users">{"用户余额"}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="entries">
@@ -177,15 +177,14 @@ export function LedgerTab() {
       <TabsContent value="expenses">
         <ExpensesPanel />
       </TabsContent>
-      <TabsContent value="users">
-        <UsersPanel />
-      </TabsContent>
     </Tabs>
   )
 }
 
 function EntriesPanel() {
-  const entries = useVendorEntries()
+  const [page, setPage] = useState(1)
+  const entries = useVendorEntries(page)
+  const rows = entries.data?.items ?? []
   return (
     <Card className="border border-border py-4 shadow-none sm:py-6">
       <CardHeader className="flex-row items-center justify-between pb-2">
@@ -193,7 +192,7 @@ function EntriesPanel() {
         <AddDialog
           title="新增上游流水"
           label="新增流水"
-          onDone={() => entries.refetch()}
+          onDone={() => { setPage(1); entries.refetch() }}
           onSubmit={async (s) => {
             await apiFetch("/reconciliation/vendor-entries", {
               method: "POST",
@@ -208,13 +207,13 @@ function EntriesPanel() {
             })
           }}
         >
-          {({ set }) => (
+          {({ s, set }) => (
             <>
               <Field label="上游">
-                <VendorSelect value="" onChange={(v) => set({ vendor_id: v })} />
+                <VendorSelect value={s.vendor_id ?? ""} onChange={(v) => set({ vendor_id: v })} />
               </Field>
               <Field label="类型">
-                <Select value="充值" onValueChange={(v) => set({ entry_type: v })}>
+                <Select value={s.entry_type ?? "充值"} onValueChange={(v) => set({ entry_type: v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -256,7 +255,7 @@ function EntriesPanel() {
       <CardContent className="pt-0">
         {entries.loading && !entries.data ? (
           <Skeleton className="h-32 w-full" />
-        ) : (entries.data ?? []).length === 0 ? (
+        ) : rows.length === 0 ? (
           <Empty>
             <EmptyTitle>{"暂无流水"}</EmptyTitle>
             <EmptyDescription>{"记录上游充值、退款、扣减，余额会按流水顺序自动推导。"}</EmptyDescription>
@@ -277,7 +276,7 @@ function EntriesPanel() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.data!.map((e) => (
+                {rows.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{dateTime(e.occurred_at)}</TableCell>
                     <TableCell className="font-medium">{e.vendor_name}</TableCell>
@@ -305,13 +304,18 @@ function EntriesPanel() {
             </Table>
           </div>
         )}
+        {entries.data ? (
+          <Pager page={entries.data.page} pages={entries.data.pages} total={entries.data.total} onPage={setPage} />
+        ) : null}
       </CardContent>
     </Card>
   )
 }
 
 function SnapshotsPanel() {
-  const snapshots = useVendorSnapshots()
+  const [page, setPage] = useState(1)
+  const snapshots = useVendorSnapshots(page)
+  const rows = snapshots.data?.items ?? []
   return (
     <Card className="border border-border py-4 shadow-none sm:py-6">
       <CardHeader className="flex-row items-center justify-between pb-2">
@@ -319,7 +323,7 @@ function SnapshotsPanel() {
         <AddDialog
           title="手动补录上游快照"
           label="手动补录"
-          onDone={() => snapshots.refetch()}
+          onDone={() => { setPage(1); snapshots.refetch() }}
           onSubmit={async (s) => {
             await apiFetch("/reconciliation/vendor-snapshots", {
               method: "POST",
@@ -331,10 +335,10 @@ function SnapshotsPanel() {
             })
           }}
         >
-          {({ set }) => (
+          {({ s, set }) => (
             <>
               <Field label="上游">
-                <VendorSelect value="" onChange={(v) => set({ vendor_id: v })} />
+                <VendorSelect value={s.vendor_id ?? ""} onChange={(v) => set({ vendor_id: v })} />
               </Field>
               <Field label="当前余额">
                 <Input type="number" step="0.000001" onChange={(e) => set({ current_balance: e.target.value })} />
@@ -350,7 +354,7 @@ function SnapshotsPanel() {
         <p className="text-xs text-muted-foreground">
           {"余额由监控自动采集，累计已用按「累计充值 − 当前余额」自动算出，无需手工记录。仅对没有监控渠道的上游才需手动补录。"}
         </p>
-        {(snapshots.data ?? []).length === 0 ? (
+        {rows.length === 0 ? (
           <Empty>
             <EmptyTitle>{"暂无快照"}</EmptyTitle>
             <EmptyDescription>{"绑定监控渠道后，余额会随监控自动落成每日快照。"}</EmptyDescription>
@@ -369,7 +373,7 @@ function SnapshotsPanel() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {snapshots.data!.map((s) => {
+                {rows.map((s) => {
                   const delta =
                     s.previous_balance == null ? null : s.current_balance - s.previous_balance
                   return (
@@ -398,13 +402,18 @@ function SnapshotsPanel() {
             </Table>
           </div>
         )}
+        {snapshots.data ? (
+          <Pager page={snapshots.data.page} pages={snapshots.data.pages} total={snapshots.data.total} onPage={setPage} />
+        ) : null}
       </CardContent>
     </Card>
   )
 }
 
 function TopupsPanel() {
-  const topups = useTopupLogs()
+  const [page, setPage] = useState(1)
+  const topups = useTopupLogs(page)
+  const topupRows = topups.data?.items ?? []
   const daily = useDailyTopups()
 
   async function toggleCash(id: number, inCash: boolean) {
@@ -458,7 +467,7 @@ function TopupsPanel() {
           <CardTitle className="text-base font-semibold">{"站内充值日志（可标记非现金）"}</CardTitle>
         </CardHeader>
         <CardContent className="pt-0">
-          {(topups.data ?? []).length === 0 ? (
+          {topupRows.length === 0 ? (
             <Empty>
               <EmptyTitle>{"暂无充值记录"}</EmptyTitle>
               <EmptyDescription>{"执行同步后从 NewAPI 拉取。"}</EmptyDescription>
@@ -477,7 +486,7 @@ function TopupsPanel() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {topups.data!.map((t) => (
+                  {topupRows.map((t) => (
                     <TableRow key={t.id}>
                       <TableCell className="whitespace-nowrap text-muted-foreground">{shortTime(t.occurred_at)}</TableCell>
                       <TableCell className="font-medium">{t.username}</TableCell>
@@ -502,6 +511,9 @@ function TopupsPanel() {
               </Table>
             </div>
           )}
+          {topups.data ? (
+            <Pager page={topups.data.page} pages={topups.data.pages} total={topups.data.total} onPage={setPage} />
+          ) : null}
         </CardContent>
       </Card>
     </div>
@@ -509,14 +521,16 @@ function TopupsPanel() {
 }
 
 function UsagePanel() {
-  const usage = useChannelUsageStats()
+  const [page, setPage] = useState(1)
+  const usage = useChannelUsageStats(page)
+  const rows = usage.data?.items ?? []
   return (
     <Card className="border border-border py-4 shadow-none sm:py-6">
       <CardHeader className="pb-2">
         <CardTitle className="text-base font-semibold">{"渠道归属消费（站内消费归属到上游，每天一行）"}</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        {(usage.data ?? []).length === 0 ? (
+        {rows.length === 0 ? (
           <Empty>
             <EmptyTitle>{"暂无消费数据"}</EmptyTitle>
             <EmptyDescription>{"绑定渠道后执行同步，会按天记录渠道消费。"}</EmptyDescription>
@@ -534,7 +548,7 @@ function UsagePanel() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {usage.data!.map((u) => (
+                {rows.map((u) => (
                   <TableRow key={u.id}>
                     <TableCell className="font-mono text-xs">{u.day}</TableCell>
                     <TableCell className="font-medium">{u.vendor_name}</TableCell>
@@ -551,6 +565,9 @@ function UsagePanel() {
             </Table>
           </div>
         )}
+        {usage.data ? (
+          <Pager page={usage.data.page} pages={usage.data.pages} total={usage.data.total} onPage={setPage} />
+        ) : null}
       </CardContent>
     </Card>
   )
@@ -562,7 +579,9 @@ const TP_TYPES = [
 ]
 
 function ThirdPartyPanel() {
-  const entries = useThirdPartyEntries()
+  const [page, setPage] = useState(1)
+  const entries = useThirdPartyEntries(page)
+  const rows = entries.data?.items ?? []
   return (
     <Card className="border border-border py-4 shadow-none sm:py-6">
       <CardHeader className="flex-row items-center justify-between pb-2">
@@ -570,7 +589,7 @@ function ThirdPartyPanel() {
         <AddDialog
           title="新增第三方记录"
           label="新增记录"
-          onDone={() => entries.refetch()}
+          onDone={() => { setPage(1); entries.refetch() }}
           onSubmit={async (s) => {
             await apiFetch("/reconciliation/third-party-entries", {
               method: "POST",
@@ -584,13 +603,13 @@ function ThirdPartyPanel() {
             })
           }}
         >
-          {({ set }) => (
+          {({ s, set }) => (
             <>
               <Field label="平台">
                 <Input onChange={(e) => set({ platform_name: e.target.value })} placeholder="如：支付宝 / 微信" />
               </Field>
               <Field label="类型">
-                <Select value="充值" onValueChange={(v) => set({ entry_type: v })}>
+                <Select value={s.entry_type ?? "充值"} onValueChange={(v) => set({ entry_type: v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -617,7 +636,7 @@ function ThirdPartyPanel() {
         </AddDialog>
       </CardHeader>
       <CardContent className="pt-0">
-        {(entries.data ?? []).length === 0 ? (
+        {rows.length === 0 ? (
           <Empty>
             <EmptyTitle>{"暂无第三方记录"}</EmptyTitle>
           </Empty>
@@ -633,7 +652,7 @@ function ThirdPartyPanel() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {entries.data!.map((e) => (
+              {rows.map((e) => (
                 <TableRow key={e.id}>
                   <TableCell className="whitespace-nowrap text-muted-foreground">{dateTime(e.occurred_at)}</TableCell>
                   <TableCell className="font-medium">{e.platform_name || "—"}</TableCell>
@@ -649,6 +668,9 @@ function ThirdPartyPanel() {
             </TableBody>
           </Table>
         )}
+        {entries.data ? (
+          <Pager page={entries.data.page} pages={entries.data.pages} total={entries.data.total} onPage={setPage} />
+        ) : null}
       </CardContent>
     </Card>
   )
@@ -676,7 +698,7 @@ function ExpensesPanel() {
             })
           }}
         >
-          {({ set }) => (
+          {({ s, set }) => (
             <>
               <Field label="类别">
                 <Input onChange={(e) => set({ category: e.target.value })} placeholder="如：服务器 / 域名" />
@@ -720,56 +742,6 @@ function ExpensesPanel() {
               ))}
             </TableBody>
           </Table>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-function UsersPanel() {
-  const users = useUserBalanceSnapshots()
-  return (
-    <Card className="border border-border py-4 shadow-none sm:py-6">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-semibold">{"用户余额快照（自助用户标记影响外部口径）"}</CardTitle>
-      </CardHeader>
-      <CardContent className="pt-0">
-        {(users.data ?? []).length === 0 ? (
-          <Empty>
-            <EmptyTitle>{"暂无用户余额快照"}</EmptyTitle>
-            <EmptyDescription>{"同步用户余额后自动记录；在「同步任务」页设置自助用户名单。"}</EmptyDescription>
-          </Empty>
-        ) : (
-          <div className="max-h-[32rem] overflow-y-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{"日期"}</TableHead>
-                  <TableHead>{"用户"}</TableHead>
-                  <TableHead className="text-right">{"剩余额度"}</TableHead>
-                  <TableHead className="text-right">{"已用额度"}</TableHead>
-                  <TableHead className="text-right">{"请求数"}</TableHead>
-                  <TableHead>{"口径"}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.data!.map((u) => (
-                  <TableRow key={u.id}>
-                    <TableCell className="font-mono text-xs">{u.day}</TableCell>
-                    <TableCell className="font-medium">{u.username}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(u.remaining_amount)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(u.used_amount)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{u.request_count}</TableCell>
-                    <TableCell>
-                      <Badge variant={u.is_self ? "default" : "secondary"}>
-                        {u.is_self ? "自助" : "外部"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
         )}
       </CardContent>
     </Card>

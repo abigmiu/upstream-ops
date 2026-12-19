@@ -11,7 +11,7 @@ import (
 )
 
 // newFakeNewAPI 返回一个最小可用的 NewAPI 假服务：
-// 渠道列表 2 个、充值日志 1 条、用户余额 2 个、渠道消费统计 1 条。
+// 渠道列表 2 个、充值日志 1 条、渠道消费统计 1 条。
 func newFakeNewAPI(t *testing.T) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
@@ -28,9 +28,6 @@ func newFakeNewAPI(t *testing.T) *httptest.Server {
 	mux.HandleFunc("/api/log/", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, `{"success":true,"data":{"total":1,"items":[{"id":101,"username":"alice","type":1,"created_at":1700000000,"content":"使用在线充值成功，充值金额: ＄10.000000"}]}}`)
 	})
-	mux.HandleFunc("/api/user/", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, `{"success":true,"data":{"total":2,"items":[{"id":1,"username":"alice","quota":500000,"used_quota":100000,"request_count":3},{"id":2,"username":"bob","quota":0,"used_quota":0,"request_count":0}]}}`)
-	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
@@ -44,7 +41,7 @@ func TestRunnerNoopWithoutConfig(t *testing.T) {
 		t.Fatalf("noop runner returned err: %v", err)
 	}
 	// 未配置站点时不应写入任何同步日志。
-	logs, err := acc.ListSyncTaskLogs(10)
+	logs, _, err := acc.ListSyncTaskLogs(1, 10)
 	if err != nil {
 		t.Fatalf("list logs: %v", err)
 	}
@@ -76,7 +73,7 @@ func TestRunnerIncrementalSyncsAgainstFakeSite(t *testing.T) {
 		t.Fatalf("channels = %d, want 2", len(chans))
 	}
 	// 充值日志应写入 1 条，金额 $10。
-	topups, err := acc.ListTopupLogs()
+	topups, _, err := acc.ListTopupLogs(1, 1000)
 	if err != nil {
 		t.Fatalf("topups: %v", err)
 	}
@@ -86,12 +83,8 @@ func TestRunnerIncrementalSyncsAgainstFakeSite(t *testing.T) {
 	if topups[0].Amount < 9.99 || topups[0].Amount > 10.01 {
 		t.Fatalf("topup amount = %v, want ~10", topups[0].Amount)
 	}
-	// 用户余额快照不再随窗口同步产生：增量同步后不应有余额快照。
-	if captured, err := acc.LatestUserBalanceSnapshotAt(); err != nil || captured != nil {
-		t.Fatalf("window sync wrote user balance snapshot: captured=%v err=%v", captured, err)
-	}
 	// 同步日志应写入 1 条 success。
-	logs, err := acc.ListSyncTaskLogs(10)
+	logs, _, err := acc.ListSyncTaskLogs(1, 10)
 	if err != nil {
 		t.Fatalf("logs: %v", err)
 	}
@@ -105,54 +98,6 @@ func TestRunnerIncrementalSyncsAgainstFakeSite(t *testing.T) {
 	// 游标应推进到接近当前时间。
 	if cur := acc.SyncCursor(); cur.IsZero() {
 		t.Fatalf("sync cursor not advanced")
-	}
-}
-
-// 用户余额快照为独立任务：单独调用 RunUserBalance 才写入 2 条。
-func TestRunnerUserBalanceSnapshot(t *testing.T) {
-	db := newDB(t)
-	acc := storage.NewAccounting(db)
-	srv := newFakeNewAPI(t)
-
-	cfg := config.ReconciliationConfig{
-		Enabled: true, SiteURL: srv.URL, Token: "tok", UserID: "1", QuotaPerUSD: 500000,
-	}
-	r := NewRunner(acc, func() config.ReconciliationConfig { return cfg })
-
-	if err := r.RunUserBalance(context.Background()); err != nil {
-		t.Fatalf("run user balance: %v", err)
-	}
-
-	captured, err := acc.LatestUserBalanceSnapshotAt()
-	if err != nil || captured == nil {
-		t.Fatalf("latest user balance: %v", err)
-	}
-	users, err := acc.ListUserBalanceSnapshotsAt(*captured)
-	if err != nil {
-		t.Fatalf("users: %v", err)
-	}
-	if len(users) != 2 {
-		t.Fatalf("user snapshots = %d, want 2", len(users))
-	}
-	logs, err := acc.ListSyncTaskLogs(10)
-	if err != nil {
-		t.Fatalf("logs: %v", err)
-	}
-	if len(logs) != 1 || logs[0].Status != "success" || logs[0].UserBalanceCount != 2 {
-		t.Fatalf("sync logs = %#v, want 1 success with user_balance_count=2", logs)
-	}
-}
-
-// 未配置站点时 RunUserBalance 是 no-op。
-func TestRunnerUserBalanceNoopWithoutConfig(t *testing.T) {
-	db := newDB(t)
-	acc := storage.NewAccounting(db)
-	r := NewRunner(acc, func() config.ReconciliationConfig { return config.ReconciliationConfig{} })
-	if err := r.RunUserBalance(context.Background()); err != nil {
-		t.Fatalf("noop user balance returned err: %v", err)
-	}
-	if captured, _ := acc.LatestUserBalanceSnapshotAt(); captured != nil {
-		t.Fatalf("noop wrote a snapshot: %v", captured)
 	}
 }
 

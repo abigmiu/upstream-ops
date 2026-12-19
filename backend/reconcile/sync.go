@@ -62,7 +62,6 @@ type SyncConfig struct {
 }
 
 // SyncResult 一次同步的结果摘要。
-// 注意：用户余额快照不再随窗口同步产生（另有每日任务），故不在此统计。
 type SyncResult struct {
 	Channels    int
 	Topups      int
@@ -316,27 +315,6 @@ func (s *SyncService) BackfillUsageFromPG(ctx context.Context, start, end time.T
 		return 0, fmt.Errorf("未配置 pgDsn，无法从 PostgreSQL 回填消费")
 	}
 	return s.syncUsageFromPG(ctx, start, end, "replace")
-}
-
-// SyncUserBalance 全量拉取站点用户余额，在 capturedAt 采集点落一份快照。
-// 独立于窗口同步：一天采一次即可（快照按 (username, day) 覆盖，同一天重复采集取更晚的）。
-func (s *SyncService) SyncUserBalance(ctx context.Context, capturedAt time.Time) (int, error) {
-	users, err := s.client.fetchUserBalances(ctx)
-	if err != nil {
-		return 0, err
-	}
-	selfSet, err := s.acc.GetSelfUsernames()
-	if err != nil {
-		return 0, err
-	}
-	ubInputs := make([]storage.UserBalanceInput, 0, len(users))
-	for _, u := range users {
-		ubInputs = append(ubInputs, storage.UserBalanceInput{
-			Username: u.Username, RemainingAmount: u.RemainingAmount,
-			UsedAmount: u.UsedAmount, RequestCount: u.RequestCount,
-		})
-	}
-	return s.acc.SaveUserBalanceSnapshots(ubInputs, capturedAt, selfSet)
 }
 
 // ResolveChannelNames 返回渠道 id → 名称映射，用于消费归属。

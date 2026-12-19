@@ -18,9 +18,12 @@ import { Empty, EmptyTitle, EmptyDescription } from "@/components/ui/empty"
 import { apiFetch } from "@/lib/api"
 import { dateTime, shortTime } from "@/lib/format"
 import { useSelfUsers, useSyncTaskLogs } from "@/lib/queries"
+import { Pager } from "./pager"
 
 export function JobsTab() {
-  const logs = useSyncTaskLogs()
+  const [page, setPage] = useState(1)
+  const logs = useSyncTaskLogs(page)
+  const rows = logs.data?.items ?? []
   const selfUsers = useSelfUsers()
   const [busy, setBusy] = useState<string | null>(null)
   const [rangeStart, setRangeStart] = useState("")
@@ -29,14 +32,13 @@ export function JobsTab() {
 
   const selfList = selfText ?? (selfUsers.data ?? []).join("\n")
 
-  async function run(kind: "channels" | "incremental" | "user-balance" | "range" | "backfill-usage" | "test") {
+  async function run(kind: "channels" | "incremental" | "range" | "backfill-usage" | "test") {
     setBusy(kind)
     try {
       let path = "/reconciliation/sync/incremental"
       let body: Record<string, unknown> = {}
       if (kind === "channels") path = "/reconciliation/sync/channels"
       if (kind === "test") path = "/reconciliation/sync/test"
-      if (kind === "user-balance") path = "/reconciliation/sync/user-balance"
       if (kind === "range") {
         path = "/reconciliation/sync/range"
         body = { start_date: rangeStart, end_date: rangeEnd }
@@ -94,9 +96,6 @@ export function JobsTab() {
             <Button size="sm" disabled={busy !== null} onClick={() => run("incremental")}>
               {"增量同步"}
             </Button>
-            <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => run("user-balance")}>
-              {"刷新用户余额"}
-            </Button>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1">
@@ -151,7 +150,7 @@ export function JobsTab() {
         <CardContent className="pt-0">
           {logs.loading && !logs.data ? (
             <Skeleton className="h-32 w-full" />
-          ) : (logs.data ?? []).length === 0 ? (
+          ) : rows.length === 0 ? (
             <Empty>
               <EmptyTitle>{"暂无同步日志"}</EmptyTitle>
               <EmptyDescription>{"执行一次同步后会在此显示。"}</EmptyDescription>
@@ -166,13 +165,12 @@ export function JobsTab() {
                   <TableHead>{"状态"}</TableHead>
                   <TableHead className="text-right">{"充值"}</TableHead>
                   <TableHead className="text-right">{"消费"}</TableHead>
-                  <TableHead className="text-right">{"用户"}</TableHead>
                   <TableHead>{"窗口"}</TableHead>
                   <TableHead>{"消息"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {logs.data!.map((l) => (
+                {rows.map((l) => (
                   <TableRow key={l.id}>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{dateTime(l.completed_at)}</TableCell>
                     <TableCell>{l.job_name}</TableCell>
@@ -184,7 +182,6 @@ export function JobsTab() {
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{l.topup_count}</TableCell>
                     <TableCell className="text-right tabular-nums">{l.usage_count}</TableCell>
-                    <TableCell className="text-right tabular-nums">{l.user_balance_count}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                       {l.window_start && l.window_end ? `${shortTime(l.window_start)} → ${shortTime(l.window_end)}` : "—"}
                     </TableCell>
@@ -196,6 +193,9 @@ export function JobsTab() {
               </TableBody>
             </Table>
           )}
+          {logs.data ? (
+            <Pager page={logs.data.page} pages={logs.data.pages} total={logs.data.total} onPage={setPage} />
+          ) : null}
         </CardContent>
       </Card>
     </div>

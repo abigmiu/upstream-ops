@@ -98,27 +98,3 @@ func (r *Runner) RunIncremental(ctx context.Context) error {
 	})
 	return nil
 }
-
-// RunUserBalance 全量拉取用户余额并落成当天快照。
-// 独立每日任务：余额只需低频采集，与高频窗口同步解耦，避免每次窗口都全量拉一遍用户。
-func (r *Runner) RunUserBalance(ctx context.Context) error {
-	svc, ok := r.newSyncService()
-	if !ok {
-		return nil
-	}
-	defer svc.Close()
-	startedAt := time.Now()
-	n, err := svc.SyncUserBalance(ctx, startedAt)
-	if err != nil {
-		_, _ = r.acc.CreateSyncTaskLog(storage.SyncTaskLogInput{
-			JobName: "user-balance", Category: "daily", Source: "cron", Status: "failed",
-			Message: err.Error(), StartedAt: startedAt, CompletedAt: time.Now(),
-		})
-		return err
-	}
-	_, _ = r.acc.CreateSyncTaskLog(storage.SyncTaskLogInput{
-		JobName: "user-balance", Category: "daily", Source: "cron", Status: "success",
-		UserBalanceCount: n, StartedAt: startedAt, CompletedAt: time.Now(),
-	})
-	return nil
-}

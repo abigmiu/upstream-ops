@@ -32,10 +32,10 @@ import type {
   ThirdPartyEntry,
   TopupLog,
   UpstreamChannelBindingRow,
-  UserBalanceSnapshot,
   Vendor,
   VendorLedgerEntry,
   VendorSnapshotRow,
+  PageResult,
 } from "@/lib/api-types"
 
 export interface QueryState<T> {
@@ -364,40 +364,36 @@ export function useReconciliationChannels() {
   return useApi<ReconciliationChannel[]>("/reconciliation/channels")
 }
 
-export function useVendorEntries() {
-  return useApi<VendorLedgerEntry[]>("/reconciliation/vendor-entries")
+export function useVendorEntries(page = 1, pageSize = 50) {
+  return useApi<PageResult<VendorLedgerEntry>>(`/reconciliation/vendor-entries?page=${page}&page_size=${pageSize}`)
 }
 
-export function useVendorSnapshots() {
-  return useApi<VendorSnapshotRow[]>("/reconciliation/vendor-snapshots")
+export function useVendorSnapshots(page = 1, pageSize = 50) {
+  return useApi<PageResult<VendorSnapshotRow>>(`/reconciliation/vendor-snapshots?page=${page}&page_size=${pageSize}`)
 }
 
-export function useThirdPartyEntries() {
-  return useApi<ThirdPartyEntry[]>("/reconciliation/third-party-entries")
+export function useThirdPartyEntries(page = 1, pageSize = 50) {
+  return useApi<PageResult<ThirdPartyEntry>>(`/reconciliation/third-party-entries?page=${page}&page_size=${pageSize}`)
 }
 
 export function useOperatingExpenses() {
   return useApi<OperatingExpense[]>("/reconciliation/operating-expenses")
 }
 
-export function useTopupLogs() {
-  return useApi<TopupLog[]>("/reconciliation/topup-logs")
+export function useTopupLogs(page = 1, pageSize = 50) {
+  return useApi<PageResult<TopupLog>>(`/reconciliation/topup-logs?page=${page}&page_size=${pageSize}`)
 }
 
 export function useDailyTopups() {
   return useApi<DailyTopup[]>("/reconciliation/daily-topups")
 }
 
-export function useChannelUsageStats() {
-  return useApi<ChannelUsageRow[]>("/reconciliation/channel-usage-stats")
+export function useChannelUsageStats(page = 1, pageSize = 50) {
+  return useApi<PageResult<ChannelUsageRow>>(`/reconciliation/channel-usage-stats?page=${page}&page_size=${pageSize}`)
 }
 
-export function useUserBalanceSnapshots() {
-  return useApi<UserBalanceSnapshot[]>("/reconciliation/user-balance-snapshots")
-}
-
-export function useSyncTaskLogs() {
-  return useApi<SyncTaskLog[]>("/reconciliation/sync-task-logs")
+export function useSyncTaskLogs(page = 1, pageSize = 50) {
+  return useApi<PageResult<SyncTaskLog>>(`/reconciliation/sync-task-logs?page=${page}&page_size=${pageSize}`)
 }
 
 export function useSelfUsers() {

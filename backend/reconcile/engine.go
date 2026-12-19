@@ -1,12 +1,9 @@
 // Package reconcile 实现站长对账的核心计算。
 //
 // 直接移植自 Python 版 ai_proxy_money 的 store.build_dashboard_range /
-// latest_user_balance_summary，公式与口径保持逐字一致，便于对账结果可比。
 package reconcile
 
 import (
-	"time"
-
 	"github.com/bejix/upstream-ops/backend/storage"
 	"gorm.io/gorm"
 )
@@ -48,47 +45,26 @@ type VendorRow struct {
 	ActualProfit       float64 `json:"actualProfit"`
 }
 
-// UserBalance 用户余额汇总。
-type UserBalance struct {
-	CapturedAt        *time.Time `json:"capturedAt"`
-	TotalRemaining    float64    `json:"totalRemaining"`
-	TotalUsed         float64    `json:"totalUsed"`
-	SelfRemaining     float64    `json:"selfRemaining"`
-	SelfUsed          float64    `json:"selfUsed"`
-	ExternalRemaining float64    `json:"externalRemaining"`
-	ExternalUsed      float64    `json:"externalUsed"`
-	SelfUserCount     int        `json:"selfUserCount"`
-	UserCount         int        `json:"userCount"`
-}
-
 // Summary 对账总览汇总。
 type Summary struct {
-	TotalTopup                float64 `json:"total_topup"`
-	TotalWithdrawal           float64 `json:"total_withdrawal"`
-	TotalUsage                float64 `json:"total_usage"`
-	TotalOperatingExpense     float64 `json:"total_operating_expense"`
-	TotalVendorBalance        float64 `json:"total_vendor_balance"`
-	TotalVendorUsed           float64 `json:"total_vendor_used"`
-	TotalActualRechargeNet    float64 `json:"total_actual_recharge_net"`
-	TotalActualProfit         float64 `json:"total_actual_profit"`
-	TotalSelfTopup            float64 `json:"total_self_topup"`
-	TotalExternalTopup        float64 `json:"total_external_topup"`
-	TotalUserRemaining        float64 `json:"total_user_remaining"`
-	TotalUserUsed             float64 `json:"total_user_used"`
-	TotalSelfRemaining        float64 `json:"total_self_remaining"`
-	TotalSelfUsed             float64 `json:"total_self_used"`
-	TotalExternalRemaining    float64 `json:"total_external_remaining"`
-	TotalExternalUsed         float64 `json:"total_external_used"`
-	EstimatedRealizedProfit   float64 `json:"estimated_realized_profit"`
-	EstimatedSettlementProfit float64 `json:"estimated_settlement_profit"`
+	TotalTopup              float64 `json:"total_topup"`
+	TotalWithdrawal         float64 `json:"total_withdrawal"`
+	TotalUsage              float64 `json:"total_usage"`
+	TotalOperatingExpense   float64 `json:"total_operating_expense"`
+	TotalVendorBalance      float64 `json:"total_vendor_balance"`
+	TotalVendorUsed         float64 `json:"total_vendor_used"`
+	TotalActualRechargeNet  float64 `json:"total_actual_recharge_net"`
+	TotalActualProfit       float64 `json:"total_actual_profit"`
+	TotalSelfTopup          float64 `json:"total_self_topup"`
+	TotalExternalTopup      float64 `json:"total_external_topup"`
+	EstimatedRealizedProfit float64 `json:"estimated_realized_profit"`
 }
 
 // Dashboard 对账总览返回。
 type Dashboard struct {
-	Summary     Summary     `json:"summary"`
-	Vendors     []VendorRow `json:"vendors"`
-	Range       RangeOut    `json:"range"`
-	UserBalance UserBalance `json:"userBalance"`
+	Summary Summary     `json:"summary"`
+	Vendors []VendorRow `json:"vendors"`
+	Range   RangeOut    `json:"range"`
 }
 
 // RangeOut 返回给前端的区间表示。
@@ -131,11 +107,6 @@ func Build(db *gorm.DB, rng Range) (*Dashboard, error) {
 		totalVendorUsed += vendors[i].UsedAmount
 	}
 
-	ub, err := LatestUserBalance(db)
-	if err != nil {
-		return nil, err
-	}
-
 	selfTopup, err := selfTopupTotal(db, rng, hasRange)
 	if err != nil {
 		return nil, err
@@ -144,7 +115,6 @@ func Build(db *gorm.DB, rng Range) (*Dashboard, error) {
 	withdrawal := summary.TotalWithdrawal
 	expense := summary.TotalOperatingExpense
 	realized := round6(withdrawal - totalActualRechargeNet - expense)
-	settlement := round6(withdrawal - ub.ExternalRemaining - totalActualRechargeNet - expense)
 
 	summary.TotalVendorBalance = round6(totalVendorBalance)
 	summary.TotalVendorUsed = round6(totalVendorUsed)
@@ -153,16 +123,9 @@ func Build(db *gorm.DB, rng Range) (*Dashboard, error) {
 	summary.TotalActualProfit = realized
 	summary.TotalSelfTopup = round6(selfTopup)
 	summary.TotalExternalTopup = externalTopup
-	summary.TotalUserRemaining = ub.TotalRemaining
-	summary.TotalUserUsed = ub.TotalUsed
-	summary.TotalSelfRemaining = ub.SelfRemaining
-	summary.TotalSelfUsed = ub.SelfUsed
-	summary.TotalExternalRemaining = ub.ExternalRemaining
-	summary.TotalExternalUsed = ub.ExternalUsed
 	summary.EstimatedRealizedProfit = realized
-	summary.EstimatedSettlementProfit = settlement
 
-	out := &Dashboard{Summary: summary, Vendors: vendors, UserBalance: ub}
+	out := &Dashboard{Summary: summary, Vendors: vendors}
 	if hasRange {
 		out.Range.StartDate = &rng.StartDay
 		out.Range.EndDate = &rng.EndDay
@@ -268,44 +231,6 @@ func buildVendors(db *gorm.DB, rng Range, hasRange bool) ([]VendorRow, error) {
 			TheoreticalSpread: theoreticalSpread, ActualProfit: actualProfit,
 		})
 	}
-	return out, nil
-}
-
-// LatestUserBalance 返回最新一批用户余额快照的汇总。
-func LatestUserBalance(db *gorm.DB) (UserBalance, error) {
-	var out UserBalance
-	var latest storage.UserBalanceSnapshot
-	err := db.Order("captured_at DESC, id DESC").First(&latest).Error
-	if err == gorm.ErrRecordNotFound {
-		return out, nil
-	}
-	if err != nil {
-		return out, err
-	}
-	var rows []storage.UserBalanceSnapshot
-	if err := db.Where("captured_at = ?", latest.CapturedAt).Find(&rows).Error; err != nil {
-		return out, err
-	}
-	var selfRemaining, selfUsed float64
-	selfCount := 0
-	for _, row := range rows {
-		out.TotalRemaining += row.RemainingAmount
-		out.TotalUsed += row.UsedAmount
-		if row.IsSelf {
-			selfRemaining += row.RemainingAmount
-			selfUsed += row.UsedAmount
-			selfCount++
-		}
-	}
-	out.TotalRemaining = round6(out.TotalRemaining)
-	out.TotalUsed = round6(out.TotalUsed)
-	out.SelfRemaining = round6(selfRemaining)
-	out.SelfUsed = round6(selfUsed)
-	out.ExternalRemaining = round6(out.TotalRemaining - out.SelfRemaining)
-	out.ExternalUsed = round6(out.TotalUsed - out.SelfUsed)
-	out.SelfUserCount = selfCount
-	out.UserCount = len(rows)
-	out.CapturedAt = &latest.CapturedAt
 	return out, nil
 }
 
