@@ -54,6 +54,11 @@ const (
 	ThirdPartyTopup      ThirdPartyEntryType = "充值"
 )
 
+// IsValidThirdPartyEntryType 判断是否为合法第三方流水类型。
+func IsValidThirdPartyEntryType(t ThirdPartyEntryType) bool {
+	return t == ThirdPartyWithdrawal || t == ThirdPartyDeduction || t == ThirdPartyTopup
+}
+
 // BindingChangeType 渠道绑定历史变更类型。
 type BindingChangeType string
 

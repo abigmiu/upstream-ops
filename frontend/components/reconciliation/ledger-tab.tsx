@@ -201,6 +201,7 @@ function EntriesPanel() {
                 vendor_id: Number(s.vendor_id),
                 entry_type: s.entry_type || "充值",
                 amount: Number(s.amount),
+                actual_amount: s.actual_amount ? Number(s.actual_amount) : undefined,
                 occurred_at: s.occurred_at ? new Date(s.occurred_at).toISOString() : undefined,
                 note: s.note || "",
               }),
@@ -226,8 +227,21 @@ function EntriesPanel() {
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="金额">
-                <Input type="number" step="0.000001" onChange={(e) => set({ amount: e.target.value })} />
+              <Field label="到账金额">
+                <Input
+                  type="number"
+                  step="0.000001"
+                  placeholder="计入上游余额的额度"
+                  onChange={(e) => set({ amount: e.target.value })}
+                />
+              </Field>
+              <Field label="实际支出">
+                <Input
+                  type="number"
+                  step="0.000001"
+                  placeholder="实付现金，不填默认等于到账金额"
+                  onChange={(e) => set({ actual_amount: e.target.value })}
+                />
               </Field>
               <Field label="发生时间">
                 <Input type="datetime-local" onChange={(e) => set({ occurred_at: e.target.value })} />
@@ -255,8 +269,8 @@ function EntriesPanel() {
                   <TableHead>{"时间"}</TableHead>
                   <TableHead>{"上游"}</TableHead>
                   <TableHead>{"类型"}</TableHead>
-                  <TableHead className="text-right">{"金额"}</TableHead>
-                  <TableHead className="text-right">{"计入余额"}</TableHead>
+                  <TableHead className="text-right">{"到账金额"}</TableHead>
+                  <TableHead className="text-right">{"实际支出"}</TableHead>
                   <TableHead className="text-right">{"变动前"}</TableHead>
                   <TableHead className="text-right">{"变动后"}</TableHead>
                   <TableHead>{"备注"}</TableHead>
@@ -543,8 +557,8 @@ function UsagePanel() {
 }
 
 const TP_TYPES = [
-  { value: "topup", label: "充值" },
-  { value: "withdrawal", label: "提现" },
+  { value: "充值", label: "充值" },
+  { value: "提现", label: "提现" },
 ]
 
 function ThirdPartyPanel() {
@@ -562,7 +576,7 @@ function ThirdPartyPanel() {
               method: "POST",
               body: JSON.stringify({
                 platform_name: s.platform_name || "",
-                entry_type: s.entry_type || "topup",
+                entry_type: s.entry_type || "充值",
                 amount: Number(s.amount),
                 occurred_at: s.occurred_at ? new Date(s.occurred_at).toISOString() : undefined,
                 note: s.note || "",
@@ -576,7 +590,7 @@ function ThirdPartyPanel() {
                 <Input onChange={(e) => set({ platform_name: e.target.value })} placeholder="如：支付宝 / 微信" />
               </Field>
               <Field label="类型">
-                <Select value="topup" onValueChange={(v) => set({ entry_type: v })}>
+                <Select value="充值" onValueChange={(v) => set({ entry_type: v })}>
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>

@@ -545,6 +545,9 @@ func (a *Accounting) LatestVendorSnapshot(vendorID uint) (*VendorSnapshot, error
 
 // CreateThirdPartyEntry 新建第三方资金流水。
 func (a *Accounting) CreateThirdPartyEntry(e *ThirdPartyEntry) error {
+	if !IsValidThirdPartyEntryType(e.EntryType) {
+		return errors.New("第三方流水类型不正确")
+	}
 	e.Amount = Round6(math.Abs(e.Amount))
 	if e.Amount <= 0 {
 		return errors.New("金额必须大于 0")

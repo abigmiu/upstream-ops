@@ -161,7 +161,22 @@ func AutoMigrate(db *gorm.DB) error {
 	); err != nil {
 		return err
 	}
+	if err := normalizeThirdPartyEntryTypes(db); err != nil {
+		return err
+	}
 	return backfillChannelTodayCostAt(db)
+}
+
+// normalizeThirdPartyEntryTypes 把早期前端误写入的英文类型改回中文，
+// 重复执行无副作用。
+func normalizeThirdPartyEntryTypes(db *gorm.DB) error {
+	pairs := [][2]string{{"topup", "充值"}, {"withdrawal", "提现"}}
+	for _, p := range pairs {
+		if err := db.Exec("UPDATE third_party_entries SET entry_type = ? WHERE entry_type = ?", p[1], p[0]).Error; err != nil {
+			return fmt.Errorf("normalize third_party_entries.entry_type %s: %w", p[0], err)
+		}
+	}
+	return nil
 }
 
 // backfillChannelTodayCostAt 给升级前写入的 today_cost 补上采集时间 today_cost_at。
